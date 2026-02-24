@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather App - Open Meteo</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #74b9ff, #0984e3);
+            color: white;
+            text-align: center;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        h1 {
+            font-size: 3rem;
+            margin-bottom: 20px;
+        }
+        .search-box {
+            margin-bottom: 30px;
+        }
+        input {
+            padding: 12px 20px;
+            font-size: 1.2rem;
+            border: none;
+            border-radius: 30px 0 0 30px;
+            width: 300px;
+            outline: none;
+        }
+        button {
+            padding: 12px 20px;
+            font-size: 1.2rem;
+            background: #ffeaa7;
+            color: #2d3436;
+            border: none;
+            border-radius: 0 30px 30px 0;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #fdcb6e;
+        }
+        .weather {
+            margin-top: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 30px;
+            border-radius: 20px;
+            width: 350px;
+            backdrop-filter: blur(10px);
+        }
+        .temp {
+            font-size: 4rem;
+            margin: 10px 0;
+        }
+        .city {
+            font-size: 2rem;
+            margin-bottom: 10px;
+        }
+        .description {
+            font-size: 1.5rem;
+            text-transform: capitalize;
+        }
+        .details {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 20px;
+            font-size: 1.1rem;
+        }
+        .icon {
+            width: 120px;
+            height: 120px;
+        }
+        .loading {
+            font-size: 1.5rem;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🌤️ Weather App</h1>
+    <div class="search-box">
+        <input type="text" id="cityInput" placeholder="শহরের নাম লেখ... (যেমন: Dhaka)">
+        <button onclick="getWeather()">সার্চ কর</button>
+    </div>
+
+    <div class="weather" id="weatherCard" style="display: none;">
+        <h2 class="city" id="cityName"></h2>
+        <img class="icon" id="weatherIcon" src="" alt="">
+        <div class="temp" id="temperature"></div>
+        <div class="description" id="description"></div>
+        <div class="details">
+            <div>আর্দ্রতা: <span id="humidity"></span>%</div>
+            <div>বাতাস: <span id="wind"></span> km/h</div>
+        </div>
+    </div>
+
+    <div class="loading" id="loading" style="display: none;">লোড হচ্ছে...</div>
+
+    <script>
+        // ওয়েদার কোড থেকে আইকন ম্যাপ
+        const weatherIcons = {
+            0: "https://openweathermap.org/img/wn/01d@4x.png", // clear sky
+            1: "https://openweathermap.org/img/wn/02d@4x.png", // few clouds
+            2: "https://openweathermap.org/img/wn/03d@4x.png", // scattered clouds
+            3: "https://openweathermap.org/img/wn/04d@4x.png", // broken clouds
+            45: "https://openweathermap.org/img/wn/50d@4x.png", // fog
+            48: "https://openweathermap.org/img/wn/50d@4x.png",
+            51: "https://openweathermap.org/img/wn/09d@4x.png", // drizzle
+            61: "https://openweathermap.org/img/wn/10d@4x.png", // rain
+            71: "https://openweathermap.org/img/wn/13d@4x.png", // snow
+            80: "https://openweathermap.org/img/wn/09d@4x.png", // rain showers
+            95: "https://openweathermap.org/img/wn/11d@4x.png", // thunderstorm
+        };
+
+        async function getWeather() {
+            const city = document.getElementById("cityInput").value.trim();
+            if (!city) {
+                alert("ভাই, শহরের নাম তো লেখ!");
+                return;
+            }
+
+            document.getElementById("loading").style.display = "block";
+            document.getElementById("weatherCard").style.display = "none";
+
+            try {
+                // প্রথমে geocoding দিয়ে lat/lon পাই
+                const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en`);
+                const geoData = await geoRes.json();
+
+                if (!geoData.results || geoData.results.length === 0) {
+                    throw new Error("শহর পাওয়া যায়নি রে!");
+                }
+
+                const { latitude, longitude, name, country } = geoData.results[0];
+
+                // তারপর ওয়েদার ডাটা
+                const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&timezone=auto`;
+                const weatherRes = await fetch(weatherUrl);
+                const weatherData = await weatherRes.json();
+
+                const current = weatherData.current;
+
+                document.getElementById("cityName").innerText = `${name}, ${country}`;
+                document.getElementById("temperature").innerText = Math.round(current.temperature_2m) + "°C";
+                document.getElementById("humidity").innerText = current.relative_humidity_2m;
+                document.getElementById("wind").innerText = Math.round(current.wind_speed_10m);
+
+                // ওয়েদার ডিসক্রিপশন ও আইকন (সিম্পল ম্যাপিং)
+                const code = current.weather_code;
+                let desc = "Clear Sky";
+                if (code >= 45) desc = "Foggy";
+                else if (code >= 61) desc = "Rainy";
+                else if (code >= 71) desc = "Snowy";
+                else if (code >= 80) desc = "Showers";
+                else if (code >= 95) desc = "Thunderstorm";
+                else if (code >= 3) desc = "Cloudy";
+
+                document.getElementById("description").innerText = desc;
+
+                // আইকন (OpenWeather-এর আইকন ব্যবহার করে সুন্দর করলাম)
+                const iconKey = Object.keys(weatherIcons).reverse().find(key => code >= key) || 0;
+                document.getElementById("weatherIcon").src = weatherIcons[iconKey];
+
+                document.getElementById("weatherCard").style.display = "block";
+            } catch (err) {
+                alert(err.message || "কিছু একটা গন্ডগোল হয়েছে!");
+            } finally {
+                document.getElementById("loading").style.display = "none";
+            }
+        }
+
+        // Enter চাপলেও সার্চ
+        document.getElementById("cityInput").addEventListener("keypress", function(e) {
+            if (e.key === "Enter") {
+                getWeather();
+            }
+        });
+    </script>
+</body>
+</html>
